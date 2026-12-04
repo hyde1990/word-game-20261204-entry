@@ -125,7 +125,15 @@ export function createRenderer(canvas) {
     ctx.fillRect(0, 82, FIELD.width, 2);
     text(ctx, 'SCORE', 24, 30, 18, PALETTE.muted, 800);
     text(ctx, String(state.score), 24, 68, 42, PALETTE.gold, 800);
-    text(ctx, `BEST ${Math.max(best, state.score)}`, 190, 68, 22, PALETTE.muted, 700);
+    ctx.font = '800 42px system-ui, -apple-system, "Segoe UI", sans-serif';
+    const scoreW = ctx.measureText(String(state.score)).width;
+    text(ctx, `/ ${WIN_SCORE}`, 24 + scoreW + 12, 68, 24, PALETTE.muted, 800);
+    text(ctx, `BEST ${Math.max(best, state.score)}`, 300, 68, 22, PALETTE.muted, 700);
+    // Progress to the 500-point win, as a gold bar along the HUD's foot.
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(0, 78, FIELD.width, 6);
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillRect(0, 78, FIELD.width * Math.min(1, state.score / WIN_SCORE), 6);
     text(ctx, formatTime(state.timeLeft), FIELD.width / 2, 66, 44, PALETTE.text, 800, 'center');
     text(ctx, 'TIME LEFT', FIELD.width / 2, 28, 16, PALETTE.muted, 800, 'center');
     text(ctx, `LEVEL ${state.level}`, FIELD.width / 2 + 130, 62, 22, PALETTE.teal, 800);
@@ -137,13 +145,14 @@ export function createRenderer(canvas) {
   function drawChainBar(state) {
     const chainText = state.chainLetter === ''
       ? 'CHAIN: any letter starts the chain!'
-      : `CHAIN: next word must start with  ${state.chainLetter}`;
+      : `CHAIN: next word starts with  ${state.chainLetter}`;
     pill(ctx, 24, 96, 760, 44, 'rgba(255,197,61,0.14)', PALETTE.gold);
-    text(ctx, chainText, 44, 126, 26, PALETTE.gold, 800);
+    text(ctx, chainText, 44, 128, 30, PALETTE.gold, 800);
+    const rainIn = Math.max(0, Math.ceil(state.rainTimer ?? 0));
     const right = state.lastWord === ''
-      ? 'No word yet — catch letters below'
-      : `LAST: ${state.lastWord}   STREAK x${state.streak}`;
-    text(ctx, right, FIELD.width - 24, 126, 22, PALETTE.text, 700, 'right');
+      ? `RAIN ${rainIn}s`
+      : `LAST ${state.lastWord}  ·  x${state.streak}  ·  RAIN ${rainIn}s`;
+    text(ctx, right, FIELD.width - 24, 128, 24, PALETTE.text, 800, 'right');
   }
 
   function drawFeedback(state) {
@@ -151,10 +160,21 @@ export function createRenderer(canvas) {
     const color = state.feedbackKind === 'good' ? PALETTE.good
       : state.feedbackKind === 'bad' ? PALETTE.bad : PALETTE.teal;
     ctx.save();
-    ctx.font = `800 30px system-ui, -apple-system, "Segoe UI", sans-serif`;
-    const w = Math.min(1100, ctx.measureText(state.feedback).width + 56);
-    pill(ctx, (FIELD.width - w) / 2, 152, w, 52, 'rgba(13,16,48,0.88)', color);
-    text(ctx, state.feedback, FIELD.width / 2, 187, 30, color, 800, 'center');
+    ctx.font = `800 34px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    const w = Math.min(1160, ctx.measureText(state.feedback).width + 56);
+    pill(ctx, (FIELD.width - w) / 2, 150, w, 58, 'rgba(13,16,48,0.92)', color);
+    text(ctx, state.feedback, FIELD.width / 2, 189, 34, color, 800, 'center');
+    ctx.restore();
+  }
+
+  function drawLevelFlash(state) {
+    if (!state.levelUpAt || state.elapsed - state.levelUpAt > 1.8) return;
+    const label = `★  LEVEL UP — LEVEL ${state.level}  ★`;
+    ctx.save();
+    ctx.font = '900 32px system-ui, -apple-system, "Segoe UI", sans-serif';
+    const w = ctx.measureText(label).width + 56;
+    pill(ctx, (FIELD.width - w) / 2, 218, w, 54, 'rgba(255,197,61,0.95)', null);
+    text(ctx, label, FIELD.width / 2, 255, 32, '#231a05', 900, 'center');
     ctx.restore();
   }
 
@@ -167,8 +187,12 @@ export function createRenderer(canvas) {
     ctx.lineTo(FIELD.width, FIELD.floorY);
     ctx.stroke();
     ctx.setLineDash([]);
-    text(ctx, 'FLOOR — a letter landing here costs a life!', 24, FLOOR_LABEL_Y, 18, PALETTE.coral, 700);
-    text(ctx, `GOAL: ${WIN_SCORE} points to win`, FIELD.width - 24, FLOOR_LABEL_Y, 18, PALETTE.gold, 800, 'right');
+    // Dark pills behind the floor labels so the dashed floor line never
+    // strikes through the text.
+    pill(ctx, 16, FLOOR_LABEL_Y - 26, 430, 32, 'rgba(13,16,48,0.85)', null);
+    text(ctx, 'FLOOR — a letter here costs a life!', 28, FLOOR_LABEL_Y, 20, PALETTE.coral, 800);
+    pill(ctx, FIELD.width - 316, FLOOR_LABEL_Y - 26, 300, 32, 'rgba(13,16,48,0.85)', null);
+    text(ctx, `GOAL: ${WIN_SCORE} points to win`, FIELD.width - 28, FLOOR_LABEL_Y, 20, PALETTE.gold, 800, 'right');
   }
 
   function drawTray(state) {
@@ -177,8 +201,8 @@ export function createRenderer(canvas) {
     ctx.fill();
     ctx.fillStyle = PALETTE.panelEdge;
     ctx.fillRect(0, 600, FIELD.width, 2);
-    text(ctx, 'YOUR WORD', 24, 640, 20, PALETTE.muted, 800);
-    text(ctx, state.tray.length === 0 ? 'click letters or type them' : state.tray.map((t) => t.letter).join(''), 24, 682, 34, PALETTE.text, 800);
+    text(ctx, 'YOUR WORD', 24, 640, 18, PALETTE.muted, 800);
+    if (state.tray.length === 0) text(ctx, 'click a falling letter — or type it', 482, 682, 22, PALETTE.muted, 600, 'center');
     for (let i = 0; i < TRAY_MAX; i += 1) {
       const x = TRAY.x + i * (TRAY.slot + TRAY.gap);
       roundRect(ctx, x, TRAY.y, TRAY.slot, TRAY.slot, 10);
@@ -198,7 +222,7 @@ export function createRenderer(canvas) {
     const clear = BUTTONS.clear;
     pill(ctx, clear.x, clear.y, clear.w, clear.h, '#3f4a6b', null);
     text(ctx, 'CLEAR', clear.x + clear.w / 2, clear.y + 37, 22, PALETTE.text, 800, 'center');
-    text(ctx, 'ENTER = submit · BACKSPACE = undo · P = pause', 24, 712, 16, PALETTE.muted, 600);
+    text(ctx, 'ENTER = submit · BACKSPACE = undo · P = pause', 24, 712, 18, PALETTE.muted, 600);
   }
 
   function drawPlay(state) {
@@ -210,31 +234,32 @@ export function createRenderer(canvas) {
 
   function drawTitle(state) {
     drawPlay(state);
-    ctx.fillStyle = 'rgba(10,12,40,0.82)';
+    ctx.fillStyle = 'rgba(10,12,40,0.87)';
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    text(ctx, 'LETTER CASCADE', FIELD.width / 2, 150, 84, PALETTE.gold, 900, 'center');
-    text(ctx, 'CHAIN WORDS — catch letters, spell words, chain them!', FIELD.width / 2, 198, 30, PALETTE.text, 700, 'center');
+    text(ctx, 'LETTER CASCADE', FIELD.width / 2, 148, 84, PALETTE.gold, 900, 'center');
+    text(ctx, 'CHAIN WORDS — catch letters, spell words, chain them!', FIELD.width / 2, 198, 32, PALETTE.text, 700, 'center');
     const rules = [
-      '1.  CLICK falling letters — or just TYPE them — to fill your tray.',
-      '2.  ENTER submits a real word (3+ letters). Longer words score more.',
-      '3.  THE TWIST: the next word must start with the LAST letter',
-      '      of the last word. A chained word scores x1.5!',
+      '1.  CLICK letters — or TYPE them — to fill your tray.',
+      '2.  ENTER submits a real word (3+ letters).',
+      '3.  TWIST: next word starts with the LAST letter.',
+      '      A chained word scores x1.5!',
     ];
     rules.forEach((line, i) => {
-      text(ctx, line, FIELD.width / 2, 268 + i * 40, 27, i >= 2 ? PALETTE.gold : PALETTE.text, i >= 2 ? 800 : 600, 'center');
+      text(ctx, line, FIELD.width / 2, 266 + i * 44, 31, i >= 2 ? PALETTE.gold : PALETTE.text, i >= 2 ? 800 : 600, 'center');
     });
-    text(ctx, 'Reach 500 points in 3:00 to win.  3 lives — a letter hitting', FIELD.width / 2, 452, 26, PALETTE.muted, 600, 'center');
-    text(ctx, 'the floor costs one.  Word rains drop whole words to catch!', FIELD.width / 2, 486, 26, PALETTE.muted, 600, 'center');
+    text(ctx, 'GOAL: 500 points in 3:00  ·  3 lives  ·  word rains drop', FIELD.width / 2, 474, 28, PALETTE.text, 700, 'center');
+    text(ctx, 'whole words to catch!  A letter on the floor costs a life.', FIELD.width / 2, 510, 28, PALETTE.text, 700, 'center');
     pill(ctx, BUTTONS.start.x, BUTTONS.start.y, BUTTONS.start.w, BUTTONS.start.h, PALETTE.gold, null);
     text(ctx, '▶  PLAY', BUTTONS.start.x + BUTTONS.start.w / 2, BUTTONS.start.y + 48, 30, '#231a05', 900, 'center');
-    text(ctx, 'Click / Space to start  ·  P pause  ·  no sound, no network', FIELD.width / 2, 672, 20, PALETTE.muted, 600, 'center');
+    text(ctx, 'SPACE or CLICK to start  ·  P pause  ·  R restart', FIELD.width / 2, 676, 24, PALETTE.muted, 600, 'center');
   }
 
   function drawPaused() {
     ctx.fillStyle = 'rgba(10,12,40,0.78)';
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
     text(ctx, 'PAUSED', FIELD.width / 2, 330, 72, PALETTE.text, 900, 'center');
-    text(ctx, 'Press P or click to keep playing', FIELD.width / 2, 390, 28, PALETTE.muted, 600, 'center');
+    text(ctx, 'Press P or click to keep playing', FIELD.width / 2, 390, 28, PALETTE.text, 600, 'center');
+    text(ctx, 'SPACE / P resume  ·  R restart  ·  ENTER submit', FIELD.width / 2, 440, 24, PALETTE.muted, 600, 'center');
   }
 
   function drawOver(state, best) {
@@ -253,9 +278,10 @@ export function createRenderer(canvas) {
       `SCORE  ${state.score}      BEST  ${finalBest}`,
       `WORDS FOUND  ${state.wordsFound}      LONGEST CHAIN  ${state.longestChain}`,
       `BEST WORD  ${state.bestWord || '—'}  (+${state.bestWordScore})`,
+      `LEVEL ${state.level}      TIME LEFT ${formatTime(state.timeLeft)}      LIVES ${state.lives}`,
     ];
     stats.forEach((line, i) => {
-      text(ctx, line, FIELD.width / 2, 300 + i * 48, 30, i === 0 ? PALETTE.gold : PALETTE.text, 800, 'center');
+      text(ctx, line, FIELD.width / 2, 292 + i * 46, 30, i === 0 ? PALETTE.gold : PALETTE.text, 800, 'center');
     });
     pill(ctx, BUTTONS.again.x, BUTTONS.again.y, BUTTONS.again.w, BUTTONS.again.h, PALETTE.gold, null);
     text(ctx, '↻  PLAY AGAIN', BUTTONS.again.x + BUTTONS.again.w / 2, BUTTONS.again.y + 48, 28, '#231a05', 900, 'center');
@@ -275,6 +301,7 @@ export function createRenderer(canvas) {
     drawHud(state, best);
     drawChainBar(state);
     drawFeedback(state);
+    if (screen === SCREEN_PLAY) drawLevelFlash(state);
     drawTray(state);
     if (screen === SCREEN_PAUSED) drawPaused();
     else if (screen === SCREEN_OVER) drawOver(state, best);

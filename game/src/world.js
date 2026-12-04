@@ -39,6 +39,7 @@ export function createWorld(random) {
       feedback: '',
       feedbackKind: '',
       feedbackAt: 0,
+      levelUpAt: 0,
       won: false,
       over: false,
       spawnTimer: 0.4,
@@ -118,7 +119,7 @@ export function createWorld(random) {
       state.score = Math.max(0, state.score - SCORE.invalidPenalty);
       state.streak = 0;
       state.chainRun = 0;
-      setFeedback(`"${word}" is not in the word list. -${SCORE.invalidPenalty} points.`, 'bad');
+      setFeedback(`"${word}" is not a real word. -${SCORE.invalidPenalty} pts — try a real word!`, 'bad');
       clearTrayToFall();
       return { ok: false, word, reason: 'not-word' };
     }
@@ -142,7 +143,9 @@ export function createWorld(random) {
     }
     state.lastWord = word;
     state.chainLetter = word[word.length - 1];
+    const oldLevel = state.level;
     state.level = levelFor(state.score);
+    if (state.level > oldLevel) state.levelUpAt = state.elapsed;
     for (const tile of state.tray) {
       const index = state.tiles.indexOf(tile);
       if (index !== -1) state.tiles.splice(index, 1);
